@@ -23,19 +23,24 @@ jobs:
         run: |
           docker pull ghcr.io/suprahalo/openscale-mistral5-nano:latest
           docker run --rm --entrypoint /bin/bash ghcr.io/suprahalo/openscale-mistral5-nano:latest -lc '
-            echo "=== boot check ==="
-            /opt/serving/boot.sh check || true
+            echo "=== files ==="
+            stat -c "%a %n" /opt/serving/boot.sh /opt/serving/adapter.py
+            ls -l /opt/serving
+            echo "=== boot check with bash ==="
+            bash /opt/serving/boot.sh check || true
             echo "=== python/vllm ==="
             which python3
-            python3 -c "import sys, vllm, vllm.entrypoints.cli.main, starlette, httpx, uvicorn; print(sys.executable); print(getattr(vllm, \"__version__\", \"no version\"))" || true
-            echo "=== vllm help ==="
+            python3 -c "import sys, vllm, vllm._C, vllm.entrypoints.cli.main, starlette, httpx, uvicorn; print(sys.executable); print(getattr(vllm, \"__version__\", \"no version\")); print(vllm._C.__file__)" || true
+            echo "=== vllm .so files ==="
+            find /usr/local/lib/python3.14/dist-packages/vllm -maxdepth 1 -name "*.so" -ls 2>/dev/null | head -10
+            echo "=== vllm help full ==="
             timeout 60 python3 -m vllm.entrypoints.cli.main serve --help >/tmp/vllm-help.txt 2>&1 || true
-            head -8 /tmp/vllm-help.txt || true
-            echo "=== boot without GPU (quick) ==="
-            timeout 45 /opt/serving/boot.sh >/tmp/boot.out 2>&1 || true
-            head -20 /tmp/boot.out || true
+            cat /tmp/vllm-help.txt || true
+            echo "=== boot with bash, no GPU, 45s ==="
+            timeout 45 bash /opt/serving/boot.sh >/tmp/boot.out 2>&1 || true
+            cat /tmp/boot.out || true
             echo "=== engine.log ==="
-            head -80 /workspace/logs/engine.log 2>/dev/null || true
+            cat /workspace/logs/engine.log 2>/dev/null || true
             echo "=== adapter.log ==="
-            head -40 /workspace/logs/adapter.log 2>/dev/null || true
+            cat /workspace/logs/adapter.log 2>/dev/null || true
           '
