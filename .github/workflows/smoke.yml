@@ -1,0 +1,41 @@
+name: Smoke check OpenScale image
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo apt-get -qq clean
+          df -h /
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull and check
+        run: |
+          docker pull ghcr.io/suprahalo/openscale-mistral5-nano:latest
+          docker run --rm --entrypoint /bin/bash ghcr.io/suprahalo/openscale-mistral5-nano:latest -lc '
+            echo "=== boot check ==="
+            /opt/serving/boot.sh check || true
+            echo "=== python/vllm ==="
+            which python3
+            python3 -c "import sys, vllm, vllm.entrypoints.cli.main, starlette, httpx, uvicorn; print(sys.executable); print(getattr(vllm, \"__version__\", \"no version\"))" || true
+            echo "=== vllm help ==="
+            timeout 60 python3 -m vllm.entrypoints.cli.main serve --help >/tmp/vllm-help.txt 2>&1 || true
+            head -8 /tmp/vllm-help.txt || true
+            echo "=== boot without GPU (quick) ==="
+            timeout 45 /opt/serving/boot.sh >/tmp/boot.out 2>&1 || true
+            head -20 /tmp/boot.out || true
+            echo "=== engine.log ==="
+            head -80 /workspace/logs/engine.log 2>/dev/null || true
+            echo "=== adapter.log ==="
+            head -40 /workspace/logs/adapter.log 2>/dev/null || true
+          '
